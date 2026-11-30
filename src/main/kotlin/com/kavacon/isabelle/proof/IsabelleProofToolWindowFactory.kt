@@ -59,6 +59,8 @@ class IsabelleProofPanel(private val project: Project) : JPanel(BorderLayout()) 
     private val stepList = JBList(stepListModel).apply {
         selectionMode = ListSelectionModel.SINGLE_SELECTION
     }
+    private var lastRenderedResults: List<ProofStepResult> = emptyList()
+    private var suppressListSelection = false
 
     private val listener = ProofStateListener { state -> renderState(state) }
 
@@ -84,7 +86,7 @@ class IsabelleProofPanel(private val project: Project) : JPanel(BorderLayout()) 
         }
 
         stepList.addListSelectionListener { e ->
-            if (!e.valueIsAdjusting) {
+            if (!e.valueIsAdjusting && !suppressListSelection) {
                 val idx = stepList.selectedIndex
                 val file = service.activeFile ?: return@addListSelectionListener
                 if (idx >= 0) {
@@ -117,15 +119,23 @@ class IsabelleProofPanel(private val project: Project) : JPanel(BorderLayout()) 
         }
 
         backendLabel.text = "[${state.backendName}]"
-        stepListModel.clear()
-        state.results.forEach { res ->
-            val badge = when (res.status) {
-                ProofStepStatus.VERIFIED -> "✓"
-                ProofStepStatus.SORRY -> "⚠"
-                ProofStepStatus.ERROR -> "✗"
-                ProofStepStatus.PENDING -> "…"
+        if (lastRenderedResults != state.results) {
+            lastRenderedResults = state.results
+            suppressListSelection = true
+            try {
+                stepListModel.clear()
+                state.results.forEach { res ->
+                    val badge = when (res.status) {
+                        ProofStepStatus.VERIFIED -> "✓"
+                        ProofStepStatus.SORRY -> "⚠"
+                        ProofStepStatus.ERROR -> "✗"
+                        ProofStepStatus.PENDING -> "…"
+                    }
+                    stepListModel.addElement("$badge L${res.command.startLine}: ${res.command.keyword} — ${res.summary}")
+                }
+            } finally {
+                suppressListSelection = false
             }
-            stepListModel.addElement("$badge L${res.command.startLine}: ${res.command.keyword} — ${res.summary}")
         }
 
         val inspected = state.inspectedResult
@@ -135,8 +145,13 @@ class IsabelleProofPanel(private val project: Project) : JPanel(BorderLayout()) 
             return
         }
 
-        if (state.inspectedIndex in 0 until stepListModel.size()) {
-            stepList.selectedIndex = state.inspectedIndex
+        if (state.inspectedIndex in 0 until stepListModel.size() && stepList.selectedIndex != state.inspectedIndex) {
+            suppressListSelection = true
+            try {
+                stepList.selectedIndex = state.inspectedIndex
+            } finally {
+                suppressListSelection = false
+            }
         }
 
         statusLabel.text = "${state.file.name} | Line ${inspected.command.startLine} (${inspected.command.keyword}) — ${inspected.status}"
@@ -172,7 +187,10 @@ class IsabelleProofPanel(private val project: Project) : JPanel(BorderLayout()) 
             }
         }
 
-        goalArea.text = sb.toString()
-        goalArea.caretPosition = 0
+        val newText = sb.toString()
+        if (goalArea.text != newText) {
+            goalArea.text = newText
+            goalArea.caretPosition = 0
+        }
     }
 }
