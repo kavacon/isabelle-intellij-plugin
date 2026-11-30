@@ -91,7 +91,7 @@ jobs:
                     version="${{ steps.meta.outputs.version }}">
               <name>Isabelle/HOL</name>
               <vendor url="https://github.com/${{ github.repository }}">kavacon</vendor>
-              <idea-version since-build="243" until-build="252.*"/>
+              <idea-version since-build="243"/>
               <description><![CDATA[
                 Modern Isabelle/HOL and Isar support for IntelliJ IDEA: proof stepping, Proof State tool window, Go-To navigation, and live Unicode symbol rendering.
               ]]></description>
