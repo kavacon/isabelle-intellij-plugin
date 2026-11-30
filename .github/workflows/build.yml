@@ -43,3 +43,13 @@ jobs:
         with:
           files: build/distributions/*.zip
           generate_release_notes: true
+
+      - name: Update rolling pre-release on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest Build (main)
+          prerelease: true
+          files: build/distributions/*.zip
+          body: "Automated rolling pre-release from `main` (${{ github.sha }})."
