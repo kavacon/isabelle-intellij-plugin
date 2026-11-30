@@ -1,0 +1,116 @@
+<idea-plugin>
+    <id>com.kavacon.isabelle</id>
+    <name>Isabelle/HOL</name>
+    <vendor url="https://github.com/kavacon/isabelle-intellij-plugin">kavacon</vendor>
+
+    <description><![CDATA[
+        Modern Isabelle/HOL and Isar language support for IntelliJ IDEA.
+        <ul>
+            <li>Syntax highlighting, lexer, and PSI tree for Isabelle theory (.thy) files</li>
+            <li>Go to Declaration for local fixes, assumptions, lets, and theory-level theorems/definitions</li>
+            <li>Go to Symbol and Find Usages across theory files</li>
+            <li>Interactive proof stepping (Step Forward, Step Back, Step to Caret, Reset)</li>
+            <li>Native Proof State tool window for inspecting subgoals, assumptions, and proof outcomes</li>
+            <li>Integration with <code>isabelle server</code> (JSON protocol) and configurable Isabelle installation</li>
+        </ul>
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <!-- Language & FileType -->
+        <fileType
+            name="Isabelle Theory"
+            implementationClass="com.kavacon.isabelle.lang.IsabelleFileType"
+            fieldName="INSTANCE"
+            language="Isabelle"
+            extensions="thy"/>
+        <lang.parserDefinition
+            language="Isabelle"
+            implementationClass="com.kavacon.isabelle.lang.IsabelleParserDefinition"/>
+        <lang.syntaxHighlighterFactory
+            language="Isabelle"
+            implementationClass="com.kavacon.isabelle.highlight.IsabelleSyntaxHighlighterFactory"/>
+        <colorSettingsPage
+            implementation="com.kavacon.isabelle.highlight.IsabelleColorSettingsPage"/>
+        <lang.commenter
+            language="Isabelle"
+            implementationClass="com.kavacon.isabelle.lang.IsabelleCommenter"/>
+        <lang.braceMatcher
+            language="Isabelle"
+            implementationClass="com.kavacon.isabelle.lang.IsabelleBraceMatcher"/>
+        <lang.foldingBuilder
+            language="Isabelle"
+            implementationClass="com.kavacon.isabelle.symbols.IsabelleSymbolFoldingBuilder"/>
+        <completion.contributor
+            language="Isabelle"
+            implementationClass="com.kavacon.isabelle.symbols.IsabelleSymbolCompletionContributor"/>
+
+        <!-- Navigation & Lookup -->
+        <psi.referenceContributor
+            language="Isabelle"
+            implementation="com.kavacon.isabelle.resolve.IsabelleReferenceContributor"/>
+        <gotoSymbolContributor
+            implementation="com.kavacon.isabelle.resolve.IsabelleChooseByNameContributor"/>
+        <lang.findUsagesProvider
+            language="Isabelle"
+            implementationClass="com.kavacon.isabelle.resolve.IsabelleFindUsagesProvider"/>
+        <lang.documentationProvider
+            language="Isabelle"
+            implementationClass="com.kavacon.isabelle.resolve.IsabelleDocumentationProvider"/>
+
+        <!-- Proof State Tool Window -->
+        <toolWindow
+            id="Isabelle Proof State"
+            anchor="right"
+            icon="AllIcons.Actions.Execute"
+            factoryClass="com.kavacon.isabelle.proof.IsabelleProofToolWindowFactory"/>
+
+        <!-- Services & Settings -->
+        <projectService
+            serviceImplementation="com.kavacon.isabelle.proof.IsabelleProofSessionService"/>
+        <applicationService
+            serviceImplementation="com.kavacon.isabelle.settings.IsabelleSettingsState"/>
+        <applicationConfigurable
+            parentId="tools"
+            instance="com.kavacon.isabelle.settings.IsabelleSettingsConfigurable"
+            id="com.kavacon.isabelle.settings.IsabelleSettingsConfigurable"
+            displayName="Isabelle/HOL"/>
+
+        <!-- Editor Listener for auto-sync / caret tracking -->
+        <editorFactoryListener
+            implementation="com.kavacon.isabelle.proof.IsabelleEditorFactoryListener"/>
+    </extensions>
+
+    <actions>
+        <group id="Isabelle.ProofActions" text="Isabelle Proof" popup="true">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+            <action id="Isabelle.StepForward"
+                    class="com.kavacon.isabelle.actions.StepForwardAction"
+                    text="Step Forward"
+                    description="Advance Isabelle proof verification to the next command"
+                    icon="AllIcons.Actions.TraceOver">
+                <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt DOWN"/>
+            </action>
+            <action id="Isabelle.StepBack"
+                    class="com.kavacon.isabelle.actions.StepBackAction"
+                    text="Step Back"
+                    description="Retract Isabelle proof verification by one command"
+                    icon="AllIcons.Actions.StepOut">
+                <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt UP"/>
+            </action>
+            <action id="Isabelle.StepToCaret"
+                    class="com.kavacon.isabelle.actions.StepToCaretAction"
+                    text="Step to Caret"
+                    description="Verify Isabelle proof up to the current caret position"
+                    icon="AllIcons.Actions.RunToCursor">
+                <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt RIGHT"/>
+            </action>
+            <action id="Isabelle.ResetProof"
+                    class="com.kavacon.isabelle.actions.ResetProofAction"
+                    text="Reset Proof State"
+                    description="Reset Isabelle proof stepping for the current theory"
+                    icon="AllIcons.Actions.Restart"/>
+        </group>
+    </actions>
+</idea-plugin>
