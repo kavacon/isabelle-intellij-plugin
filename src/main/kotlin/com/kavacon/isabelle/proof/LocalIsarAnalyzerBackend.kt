@@ -55,6 +55,14 @@ class LocalIsarAnalyzerBackend : IsabelleProofBackend {
                     summary = "Declared $kw"
                 }
                 "lemma", "theorem", "corollary", "proposition", "schematic_goal" -> {
+                    if (currentGoal != null || pendingHaveGoals.isNotEmpty()) {
+                        status = ProofStepStatus.ERROR
+                        diagnostics += ProofDiagnostic(
+                            DiagnosticSeverity.ERROR,
+                            cmd.startLine,
+                            "Previous proof was not completed before starting '$kw'"
+                        )
+                    }
                     fixedVars.clear()
                     assumptions.clear()
                     pendingHaveGoals.clear()
@@ -104,7 +112,15 @@ class LocalIsarAnalyzerBackend : IsabelleProofBackend {
                 }
                 "qed" -> {
                     if (proofDepth > 0) proofDepth--
-                    if (proofDepth == 0) {
+                    if (pendingHaveGoals.isNotEmpty()) {
+                        status = ProofStepStatus.ERROR
+                        diagnostics += ProofDiagnostic(
+                            DiagnosticSeverity.ERROR,
+                            cmd.startLine,
+                            "Failed to finish proof: ${pendingHaveGoals.size} uncompleted subgoal(s) remaining"
+                        )
+                        summary = "Proof failed: uncompleted subgoal(s)"
+                    } else if (proofDepth == 0) {
                         currentGoal = null
                         fixedVars.clear()
                         assumptions.clear()
@@ -112,6 +128,19 @@ class LocalIsarAnalyzerBackend : IsabelleProofBackend {
                         summary = "No subgoals! Proof completed (qed)"
                     } else {
                         summary = "Closed inner proof block (depth $proofDepth)"
+                    }
+                }
+                "end" -> {
+                    if (currentGoal != null || pendingHaveGoals.isNotEmpty()) {
+                        status = ProofStepStatus.ERROR
+                        diagnostics += ProofDiagnostic(
+                            DiagnosticSeverity.ERROR,
+                            cmd.startLine,
+                            "Theory ended with uncompleted proof goal(s)"
+                        )
+                        summary = "Theory ended with uncompleted subgoal(s)"
+                    } else {
+                        summary = "Theory ended cleanly"
                     }
                 }
                 "sorry" -> {

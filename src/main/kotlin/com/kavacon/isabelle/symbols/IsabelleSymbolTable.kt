@@ -108,6 +108,13 @@ object IsabelleSymbolTable {
     val ESCAPE_TO_UNICODE: Map<String, String> =
         ALL_SYMBOLS.associate { it.escape to it.unicode }
 
+    private val escapeRegex = Regex("""\\<[A-Za-z_^]+>""")
+
+    fun renderUnicode(text: String): String =
+        escapeRegex.replace(text) { match ->
+            ESCAPE_TO_UNICODE[match.value] ?: match.value
+        }
+
     fun search(query: String): List<IsabelleSymbol> {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return ALL_SYMBOLS

@@ -3,7 +3,6 @@ package com.kavacon.isabelle.proof
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.actionSystem.DefaultActionGroup
-import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.wm.ToolWindow
@@ -15,9 +14,14 @@ import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.content.ContentFactory
 import com.intellij.util.ui.JBUI
+import com.kavacon.isabelle.symbols.IsabelleSymbolTable
 import java.awt.BorderLayout
+import java.awt.Color
+import java.awt.Component
 import java.awt.Font
 import javax.swing.*
+import javax.swing.text.SimpleAttributeSet
+import javax.swing.text.StyleConstants
 
 class IsabelleProofToolWindowFactory : ToolWindowFactory, DumbAware {
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
@@ -41,25 +45,57 @@ class IsabelleProofToolWindowFactory : ToolWindowFactory, DumbAware {
     }
 }
 
+private data class StepListItem(
+    val status: ProofStepStatus,
+    val label: String
+) {
+    override fun toString(): String = label
+}
+
 class IsabelleProofPanel(private val project: Project) : JPanel(BorderLayout()) {
     private val service = project.getService(IsabelleProofSessionService::class.java)
 
-    private val statusLabel = JLabel("Ready — open a .thy file and step through proofs")
+    private val verifiedColor = JBColor(Color(34, 134, 58), Color(106, 171, 115))
+    private val sorryColor = JBColor(Color(176, 120, 0), Color(224, 168, 70))
+    private val errorColor = JBColor(Color(203, 36, 49), Color(247, 84, 100))
+    private val headerColor = JBColor(Color(3, 102, 214), Color(104, 151, 187))
+    private val varColor = JBColor(Color(0, 128, 128), Color(86, 182, 194))
+    private val assmColor = JBColor(Color(111, 66, 193), Color(178, 148, 187))
+
+    private val statusLabel = JLabel("Ready — open a .thy file and move the cursor")
     private val backendLabel = JLabel("")
-    private val goalArea = JTextArea().apply {
+    private val goalPane = JTextPane().apply {
         isEditable = false
         font = Font(Font.MONOSPACED, Font.PLAIN, 13)
         margin = JBUI.insets(8)
-        lineWrap = true
-        wrapStyleWord = true
-        text = "No active proof step.\n\nUse Ctrl+Alt+Down (Step Forward) or Ctrl+Alt+Right (Step to Caret) to inspect proof outcomes."
     }
 
-    private val stepListModel = DefaultListModel<String>()
+    private val stepListModel = DefaultListModel<StepListItem>()
     private val stepList = JBList(stepListModel).apply {
         selectionMode = ListSelectionModel.SINGLE_SELECTION
+        cellRenderer = object : DefaultListCellRenderer() {
+            override fun getListCellRendererComponent(
+                list: JList<*>?,
+                value: Any?,
+                index: Int,
+                isSelected: Boolean,
+                cellHasFocus: Boolean
+            ): Component {
+                val comp = super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus)
+                if (!isSelected && value is StepListItem) {
+                    foreground = when (value.status) {
+                        ProofStepStatus.VERIFIED -> verifiedColor
+                        ProofStepStatus.SORRY -> sorryColor
+                        ProofStepStatus.ERROR -> errorColor
+                        ProofStepStatus.PENDING -> JBColor.GRAY
+                    }
+                }
+                return comp
+            }
+        }
     }
     private var lastRenderedResults: List<ProofStepResult> = emptyList()
+    private var lastRenderedKey: String = ""
     private var suppressListSelection = false
 
     private val listener = ProofStateListener { state -> renderState(state) }
@@ -97,7 +133,7 @@ class IsabelleProofPanel(private val project: Project) : JPanel(BorderLayout()) 
 
         val splitPane = JSplitPane(
             JSplitPane.VERTICAL_SPLIT,
-            JBScrollPane(goalArea),
+            JBScrollPane(goalPane),
             JBScrollPane(stepList)
         ).apply {
             resizeWeight = 0.65
@@ -113,8 +149,10 @@ class IsabelleProofPanel(private val project: Project) : JPanel(BorderLayout()) 
 
     private fun renderState(state: FileProofState?) {
         if (state == null) {
-            statusLabel.text = "Ready — open a .thy file and step through proofs"
+            statusLabel.text = "Ready — open a .thy file and move the cursor"
+            statusLabel.foreground = JBColor.foreground()
             backendLabel.text = ""
+            setPlainMessage("No active proof step.\n\nMove the cursor in a .thy file or use Step Forward / Step to Caret.")
             return
         }
 
@@ -131,7 +169,10 @@ class IsabelleProofPanel(private val project: Project) : JPanel(BorderLayout()) 
                         ProofStepStatus.ERROR -> "✗"
                         ProofStepStatus.PENDING -> "…"
                     }
-                    stepListModel.addElement("$badge L${res.command.startLine}: ${res.command.keyword} — ${res.summary}")
+                    val renderedSummary = IsabelleSymbolTable.renderUnicode(res.summary)
+                    stepListModel.addElement(
+                        StepListItem(res.status, "$badge L${res.command.startLine}: ${res.command.keyword} — $renderedSummary")
+                    )
                 }
             } finally {
                 suppressListSelection = false
@@ -141,7 +182,8 @@ class IsabelleProofPanel(private val project: Project) : JPanel(BorderLayout()) 
         val inspected = state.inspectedResult
         if (inspected == null) {
             statusLabel.text = "${state.file.name} — Reset (0 / ${state.commands.size} steps)"
-            goalArea.text = "Proof cursor at start of theory."
+            statusLabel.foreground = JBColor.foreground()
+            setPlainMessage("Proof cursor at start of theory.")
             return
         }
 
@@ -155,42 +197,89 @@ class IsabelleProofPanel(private val project: Project) : JPanel(BorderLayout()) 
         }
 
         statusLabel.text = "${state.file.name} | Line ${inspected.command.startLine} (${inspected.command.keyword}) — ${inspected.status}"
+        statusLabel.foreground = when (inspected.status) {
+            ProofStepStatus.VERIFIED -> verifiedColor
+            ProofStepStatus.SORRY -> sorryColor
+            ProofStepStatus.ERROR -> errorColor
+            ProofStepStatus.PENDING -> JBColor.foreground()
+        }
 
-        val sb = StringBuilder()
-        sb.appendLine("=== Command ===")
-        sb.appendLine(inspected.command.text)
-        sb.appendLine()
-        sb.appendLine("=== Outcome ===")
-        sb.appendLine(inspected.summary)
+        val renderKey = "${state.file.path}:${state.modificationStamp}:${state.inspectedIndex}:${inspected.status}:${inspected.goals.size}"
+        if (renderKey == lastRenderedKey) return
+        lastRenderedKey = renderKey
+
+        renderStyledOutcome(inspected)
+    }
+
+    private fun setPlainMessage(text: String) {
+        if (goalPane.text == text) return
+        val doc = goalPane.styledDocument
+        doc.remove(0, doc.length)
+        doc.insertString(0, text, SimpleAttributeSet())
+        goalPane.caretPosition = 0
+    }
+
+    private fun renderStyledOutcome(inspected: ProofStepResult) {
+        val doc = goalPane.styledDocument
+        doc.remove(0, doc.length)
+
+        fun append(text: String, color: Color? = null, bold: Boolean = false) {
+            val attrs = SimpleAttributeSet()
+            if (color != null) StyleConstants.setForeground(attrs, color)
+            if (bold) StyleConstants.setBold(attrs, true)
+            doc.insertString(doc.length, text, attrs)
+        }
+
+        val outcomeColor = when (inspected.status) {
+            ProofStepStatus.VERIFIED -> verifiedColor
+            ProofStepStatus.SORRY -> sorryColor
+            ProofStepStatus.ERROR -> errorColor
+            ProofStepStatus.PENDING -> JBColor.foreground()
+        }
+
+        append("=== Command ===\n", headerColor, bold = true)
+        append(IsabelleSymbolTable.renderUnicode(inspected.command.text) + "\n\n")
+
+        append("=== Outcome ===\n", headerColor, bold = true)
+        append(IsabelleSymbolTable.renderUnicode(inspected.summary) + "\n", outcomeColor, bold = true)
 
         if (inspected.goals.isNotEmpty()) {
-            sb.appendLine()
-            sb.appendLine("=== Subgoals (${inspected.goals.size}) ===")
+            val goalHeaderColor = if (inspected.status == ProofStepStatus.ERROR) errorColor else headerColor
+            val goalColor = if (inspected.status == ProofStepStatus.ERROR || inspected.status == ProofStepStatus.SORRY) {
+                sorryColor
+            } else {
+                JBColor.foreground()
+            }
+            append("\n=== Uncompleted Subgoals (${inspected.goals.size}) ===\n", goalHeaderColor, bold = true)
             for (g in inspected.goals) {
                 if (g.fixedVariables.isNotEmpty()) {
-                    sb.appendLine("  fixed: ${g.fixedVariables.joinToString(", ")}")
+                    append("  fixed: ${g.fixedVariables.joinToString(", ")}\n", varColor)
                 }
                 if (g.assumptions.isNotEmpty()) {
                     g.assumptions.forEachIndexed { idx, a ->
-                        sb.appendLine("  assm[${idx + 1}]: $a")
+                        append("  assm[${idx + 1}]: ${IsabelleSymbolTable.renderUnicode(a)}\n", assmColor)
                     }
                 }
-                sb.appendLine("  ${g.index}. ${g.statement}")
+                append("  ${g.index}. ${IsabelleSymbolTable.renderUnicode(g.statement)}\n", goalColor, bold = true)
             }
         }
 
         if (inspected.diagnostics.isNotEmpty()) {
-            sb.appendLine()
-            sb.appendLine("=== Messages ===")
+            append("\n=== Messages ===\n", headerColor, bold = true)
             for (d in inspected.diagnostics) {
-                sb.appendLine("[${d.severity}] Line ${d.line}: ${d.message}")
+                val diagColor = when (d.severity) {
+                    DiagnosticSeverity.ERROR -> errorColor
+                    DiagnosticSeverity.WARNING -> sorryColor
+                    DiagnosticSeverity.INFO -> JBColor.foreground()
+                }
+                append(
+                    "[${d.severity}] Line ${d.line}: ${IsabelleSymbolTable.renderUnicode(d.message)}\n",
+                    diagColor,
+                    bold = d.severity == DiagnosticSeverity.ERROR
+                )
             }
         }
 
-        val newText = sb.toString()
-        if (goalArea.text != newText) {
-            goalArea.text = newText
-            goalArea.caretPosition = 0
-        }
+        goalPane.caretPosition = 0
     }
 }

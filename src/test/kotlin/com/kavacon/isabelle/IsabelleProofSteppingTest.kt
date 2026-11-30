@@ -4,6 +4,7 @@ import com.kavacon.isabelle.backend.IsabelleServerProtocol
 import com.kavacon.isabelle.proof.IsabelleCommandIndexer
 import com.kavacon.isabelle.proof.LocalIsarAnalyzerBackend
 import com.kavacon.isabelle.proof.ProofStepStatus
+import com.kavacon.isabelle.symbols.IsabelleSymbolTable
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -63,6 +64,31 @@ class IsabelleProofSteppingTest {
         val sorryResult = results.first { it.command.keyword == "sorry" }
         assertEquals(ProofStepStatus.SORRY, sorryResult.status)
         assertTrue(sorryResult.diagnostics.isNotEmpty())
+    }
+
+    @Test
+    fun `flags uncompleted subgoals as errors on qed`() {
+        val failedTheory = """
+            theory FailDemo imports Main begin
+            lemma broken: "True"
+            proof -
+              have "False"
+            qed
+            end
+        """.trimIndent()
+        val backend = LocalIsarAnalyzerBackend()
+        val failedCmds = IsabelleCommandIndexer.index(failedTheory)
+        val failedResults = backend.evaluateUpTo("FailDemo", failedCmds, failedCmds.lastIndex)
+        val failedQed = failedResults.first { it.command.keyword == "qed" }
+        assertEquals(ProofStepStatus.ERROR, failedQed.status)
+        assertTrue(failedQed.goals.isNotEmpty())
+        assertTrue(failedQed.diagnostics.any { it.message.contains("uncompleted subgoal") })
+    }
+
+    @Test
+    fun `renders isabelle symbol escapes to unicode for proof state`() {
+        val raw = "\\<forall>x. x \\<in> A \\<longrightarrow> P x"
+        assertEquals("∀x. x ∈ A ⟶ P x", IsabelleSymbolTable.renderUnicode(raw))
     }
 
     @Test
