@@ -12,6 +12,9 @@ class IsabelleSymbolTest : BasePlatformTestCase() {
 
         val impliesResults = IsabelleSymbolTable.search("implies")
         assertTrue(impliesResults.any { it.escape == "\\<longrightarrow>" && it.unicode == "⟶" })
+
+        val sqResults = IsabelleSymbolTable.search("sqsubseteq")
+        assertTrue(sqResults.any { it.escape == "\\<sqsubseteq>" && it.unicode == "⊑" })
     }
 
     fun testSymbolFoldingRendersUnicodeGlyphs() {
@@ -20,6 +23,7 @@ class IsabelleSymbolTest : BasePlatformTestCase() {
             lemma "(\<forall>x. x = x) \<longrightarrow> True"
               by simp
             definition f :: "nat \<Rightarrow> nat" where "f x = x"
+            lemma "A \<sqsubseteq> B \<and> C \<sqcup> D = E \<otimes> F" by simp
             end
         """.trimIndent()
 
@@ -29,6 +33,9 @@ class IsabelleSymbolTest : BasePlatformTestCase() {
         assertTrue("Expected ∀ fold region, got $placeholders", placeholders.contains("∀"))
         assertTrue("Expected ⟶ fold region, got $placeholders", placeholders.contains("⟶"))
         assertTrue("Expected ⇒ fold region, got $placeholders", placeholders.contains("⇒"))
+        assertTrue("Expected ⊑ fold region, got $placeholders", placeholders.contains("⊑"))
+        assertTrue("Expected ⊔ fold region, got $placeholders", placeholders.contains("⊔"))
+        assertTrue("Expected ⊗ fold region, got $placeholders", placeholders.contains("⊗"))
     }
 
     fun testSymbolCompletionSuggestsEscapes() {
