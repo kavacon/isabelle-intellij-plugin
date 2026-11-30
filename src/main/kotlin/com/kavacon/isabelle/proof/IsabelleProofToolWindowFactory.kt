@@ -8,6 +8,8 @@ import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
+import com.intellij.openapi.wm.ToolWindowManager
+import com.intellij.openapi.wm.ex.ToolWindowManagerListener
 import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBScrollPane
@@ -22,6 +24,20 @@ class IsabelleProofToolWindowFactory : ToolWindowFactory, DumbAware {
         val panel = IsabelleProofPanel(project)
         val content = ContentFactory.getInstance().createContent(panel, "", false)
         toolWindow.contentManager.addContent(content)
+
+        val service = project.getService(IsabelleProofSessionService::class.java)
+        service.syncActiveEditor()
+
+        project.messageBus.connect(toolWindow.disposable).subscribe(
+            ToolWindowManagerListener.TOPIC,
+            object : ToolWindowManagerListener {
+                override fun toolWindowShown(shownToolWindow: ToolWindow) {
+                    if (shownToolWindow.id == "Isabelle Proof State") {
+                        service.syncActiveEditor()
+                    }
+                }
+            }
+        )
     }
 }
 

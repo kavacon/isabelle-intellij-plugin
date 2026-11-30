@@ -63,7 +63,7 @@
         <toolWindow
             id="Isabelle Proof State"
             anchor="right"
-            icon="AllIcons.Actions.Execute"
+            icon="/icons/isabelleToolWindow.svg"
             factoryClass="com.kavacon.isabelle.proof.IsabelleProofToolWindowFactory"/>
 
         <!-- Services & Settings -->

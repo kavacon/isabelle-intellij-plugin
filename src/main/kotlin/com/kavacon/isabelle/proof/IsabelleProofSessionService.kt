@@ -10,8 +10,10 @@ import com.intellij.openapi.editor.markup.HighlighterTargetArea
 import com.intellij.openapi.editor.markup.RangeHighlighter
 import com.intellij.openapi.editor.markup.TextAttributes
 import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.ui.JBColor
 import com.kavacon.isabelle.backend.IsabelleServerBackend
 import com.kavacon.isabelle.settings.IsabelleSettingsState
@@ -77,14 +79,14 @@ class IsabelleProofSessionService(private val project: Project) : Disposable {
         evaluateAndPublish(editor, file, commands, prevIdx, prevIdx)
     }
 
-    fun stepToCaret(editor: Editor) {
+    fun stepToCaret(editor: Editor, moveCaret: Boolean = true) {
         val file = FileDocumentManager.getInstance().getFile(editor.document) ?: return
         val commands = IsabelleCommandIndexer.index(editor.document.charsSequence, editor.document)
         if (commands.isEmpty()) return
 
         val caretOffset = editor.caretModel.offset
         val targetIdx = commands.indexOfLast { it.startOffset <= caretOffset }.coerceAtLeast(0)
-        evaluateAndPublish(editor, file, commands, targetIdx, targetIdx)
+        evaluateAndPublish(editor, file, commands, targetIdx, targetIdx, moveCaret)
     }
 
     fun reset(editor: Editor) {
@@ -100,6 +102,13 @@ class IsabelleProofSessionService(private val project: Project) : Disposable {
     fun inspectAtCaret(editor: Editor) {
         val file = FileDocumentManager.getInstance().getFile(editor.document) ?: return
         activeFile = file
+
+        val toolWindow = ToolWindowManager.getInstance(project).getToolWindow("Isabelle Proof State")
+        if (toolWindow != null && toolWindow.isVisible) {
+            stepToCaret(editor, moveCaret = false)
+            return
+        }
+
         val state = states[file] ?: return
         val offset = editor.caretModel.offset
         val idx = state.commands.indexOfLast { it.startOffset <= offset }
@@ -107,6 +116,14 @@ class IsabelleProofSessionService(private val project: Project) : Disposable {
             val updated = state.copy(inspectedIndex = idx)
             states[file] = updated
             notifyListeners(updated)
+        }
+    }
+
+    fun syncActiveEditor() {
+        val editor = FileEditorManager.getInstance(project).selectedTextEditor ?: return
+        val file = FileDocumentManager.getInstance().getFile(editor.document) ?: return
+        if (file.extension == "thy") {
+            stepToCaret(editor, moveCaret = false)
         }
     }
 
@@ -124,7 +141,8 @@ class IsabelleProofSessionService(private val project: Project) : Disposable {
         file: VirtualFile,
         commands: List<IsabelleCommandSpan>,
         targetIdx: Int,
-        inspectedIdx: Int
+        inspectedIdx: Int,
+        moveCaret: Boolean = true
     ) {
         val backend = resolveBackend()
         val theoryName = file.nameWithoutExtension
@@ -148,9 +166,11 @@ class IsabelleProofSessionService(private val project: Project) : Disposable {
         ApplicationManager.getApplication().invokeLater {
             if (!project.isDisposed && !editor.isDisposed) {
                 applyHighlighters(editor, file, results)
-                results.lastOrNull()?.command?.let { lastCmd ->
-                    val targetOffset = lastCmd.endOffset.coerceAtMost(editor.document.textLength)
-                    editor.caretModel.moveToOffset(targetOffset)
+                if (moveCaret) {
+                    results.lastOrNull()?.command?.let { lastCmd ->
+                        val targetOffset = lastCmd.endOffset.coerceAtMost(editor.document.textLength)
+                        editor.caretModel.moveToOffset(targetOffset)
+                    }
                 }
             }
         }
