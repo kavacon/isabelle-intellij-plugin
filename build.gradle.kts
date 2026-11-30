@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "com.kavacon.isabelle"
-version = "0.1.0-SNAPSHOT"
+version = providers.gradleProperty("pluginVersion").orElse("0.1.0-SNAPSHOT").get()
 
 repositories {
     mavenCentral()

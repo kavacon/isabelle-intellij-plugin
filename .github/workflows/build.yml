@@ -10,14 +10,38 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+      zip_name: ${{ steps.meta.outputs.zip_name }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Compute plugin version
+        id: meta
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+            TAG="${GITHUB_REF_NAME}"
+          else
+            VER="0.1.0.${{ github.run_number }}"
+            TAG="latest"
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "zip_name=isabelle-intellij-plugin-${VER}.zip" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -29,7 +53,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run tests and build plugin
-        run: ./gradlew test buildPlugin
+        run: ./gradlew test buildPlugin -PpluginVersion="${{ steps.meta.outputs.version }}"
 
       - name: Upload plugin distribution artifact
         uses: actions/upload-artifact@v4
@@ -53,3 +77,42 @@ jobs:
           prerelease: true
           files: build/distributions/*.zip
           body: "Automated rolling pre-release from `main` (${{ github.sha }})."
+
+      - name: Generate updatePlugins.xml for IntelliJ custom repository
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        run: |
+          mkdir -p pages
+          DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/download/${{ steps.meta.outputs.release_tag }}/${{ steps.meta.outputs.zip_name }}"
+          cat > pages/updatePlugins.xml <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plugins>
+            <plugin id="com.kavacon.isabelle"
+                    url="${DOWNLOAD_URL}"
+                    version="${{ steps.meta.outputs.version }}">
+              <name>Isabelle/HOL</name>
+              <vendor url="https://github.com/${{ github.repository }}">kavacon</vendor>
+              <idea-version since-build="243" until-build="252.*"/>
+              <description><![CDATA[
+                Modern Isabelle/HOL and Isar support for IntelliJ IDEA: proof stepping, Proof State tool window, Go-To navigation, and live Unicode symbol rendering.
+              ]]></description>
+            </plugin>
+          </plugins>
+          EOF
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages
+
+  deploy-pages:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
