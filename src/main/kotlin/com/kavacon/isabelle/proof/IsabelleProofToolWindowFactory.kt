@@ -253,7 +253,8 @@ class IsabelleProofPanel(private val project: Project) : JPanel(BorderLayout()) 
             append("\n=== Uncompleted Subgoals (${inspected.goals.size}) ===\n", goalHeaderColor, bold = true)
             for (g in inspected.goals) {
                 if (g.fixedVariables.isNotEmpty()) {
-                    append("  fixed: ${g.fixedVariables.joinToString(", ")}\n", varColor)
+                    val renderedVars = g.fixedVariables.joinToString(", ") { IsabelleSymbolTable.renderUnicode(it) }
+                    append("  fixed: $renderedVars\n", varColor)
                 }
                 if (g.assumptions.isNotEmpty()) {
                     g.assumptions.forEachIndexed { idx, a ->
