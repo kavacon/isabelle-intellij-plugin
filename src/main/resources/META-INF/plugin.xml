@@ -69,11 +69,7 @@
             icon="/icons/isabelleToolWindow.svg"
             factoryClass="com.kavacon.isabelle.proof.IsabelleProofToolWindowFactory"/>
 
-        <!-- Services & Settings -->
-        <projectService
-            serviceImplementation="com.kavacon.isabelle.proof.IsabelleProofSessionService"/>
-        <applicationService
-            serviceImplementation="com.kavacon.isabelle.settings.IsabelleSettingsState"/>
+        <!-- Settings -->
         <applicationConfigurable
             parentId="tools"
             instance="com.kavacon.isabelle.settings.IsabelleSettingsConfigurable"
