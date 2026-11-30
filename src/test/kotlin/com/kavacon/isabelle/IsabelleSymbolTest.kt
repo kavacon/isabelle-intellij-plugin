@@ -19,6 +19,7 @@ class IsabelleSymbolTest : BasePlatformTestCase() {
             theory SymDemo imports Main begin
             lemma "(\<forall>x. x = x) \<longrightarrow> True"
               by simp
+            definition f :: "nat \<Rightarrow> nat" where "f x = x"
             end
         """.trimIndent()
 
@@ -27,6 +28,7 @@ class IsabelleSymbolTest : BasePlatformTestCase() {
         val placeholders = regions.map { it.placeholderText }
         assertTrue("Expected ∀ fold region, got $placeholders", placeholders.contains("∀"))
         assertTrue("Expected ⟶ fold region, got $placeholders", placeholders.contains("⟶"))
+        assertTrue("Expected ⇒ fold region, got $placeholders", placeholders.contains("⇒"))
     }
 
     fun testSymbolCompletionSuggestsEscapes() {

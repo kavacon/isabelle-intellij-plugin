@@ -14,7 +14,7 @@ import com.intellij.psi.PsiElement
  * without mutating the underlying `.thy` source file.
  */
 class IsabelleSymbolFoldingBuilder : FoldingBuilderEx(), DumbAware {
-    private val escapeRegex = Regex("""\\<[A-Za-z]+>""")
+    private val escapeRegex = Regex("""\\<[A-Za-z_^]+>""")
 
     override fun buildFoldRegions(root: PsiElement, document: Document, quick: Boolean): Array<FoldingDescriptor> {
         val text = document.charsSequence
@@ -23,7 +23,8 @@ class IsabelleSymbolFoldingBuilder : FoldingBuilderEx(), DumbAware {
             val escape = match.value
             val unicode = IsabelleSymbolTable.ESCAPE_TO_UNICODE[escape] ?: continue
             val range = TextRange(match.range.first, match.range.last + 1)
-            descriptors += FoldingDescriptor(root.node, range, null, unicode)
+            val targetNode = root.findElementAt(match.range.first)?.node ?: root.node
+            descriptors += FoldingDescriptor(targetNode, range, null, unicode)
         }
         return descriptors.toTypedArray()
     }
@@ -31,4 +32,6 @@ class IsabelleSymbolFoldingBuilder : FoldingBuilderEx(), DumbAware {
     override fun getPlaceholderText(node: ASTNode): String = "..."
 
     override fun isCollapsedByDefault(node: ASTNode): Boolean = true
+
+    override fun isCollapsedByDefault(descriptor: FoldingDescriptor): Boolean = true
 }
