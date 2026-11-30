@@ -45,6 +45,9 @@
         <completion.contributor
             language="Isabelle"
             implementationClass="com.kavacon.isabelle.symbols.IsabelleSymbolCompletionContributor"/>
+        <annotator
+            language="Isabelle"
+            implementationClass="com.kavacon.isabelle.highlight.IsabelleAnnotator"/>
 
         <!-- Navigation & Lookup -->
         <psi.referenceContributor
